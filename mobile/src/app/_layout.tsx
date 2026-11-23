@@ -1,10 +1,54 @@
-import { Stack } from 'expo-router';
+import { Slot, useRouter, useSegments } from "expo-router";
+import { useEffect } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AuthProvider, useAuth } from "../context/AuthContext";
+
+function RootNavigator() {
+  const { session, isLoading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    // Aturan 1: masih memeriksa sesi -> jangan redirect
+    if (isLoading) return;
+
+    const inAuthGroup = segments[0] === "(auth)";
+
+    if (!session && !inAuthGroup) {
+      // Aturan 2: belum login tapi masuk area app
+      router.replace("/(auth)/login");
+    } else if (session && inAuthGroup) {
+      // Aturan 3: sudah login tapi masih di halaman login
+      router.replace("/");
+    }
+  }, [session, isLoading, segments]);
+
+  return (
+    <>
+      <Slot />
+      {/* Perisai pemuatan: cegah flicker layar login saat sesi dipulihkan */}
+      {isLoading && (
+        <View style={styles.overlay}>
+          <ActivityIndicator size="large" color="#2563EB" />
+        </View>
+      )}
+    </>
+  );
+}
 
 export default function RootLayout() {
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: '#2563EB' }, headerTintColor: '#FFFFFF' }}>
-      <Stack.Screen name="lost/index" options={{ title: 'Daftar Barang Hilang' }} />
-      <Stack.Screen name="lost/[id]" options={{ title: 'Detail Laporan Kehilangan' }} />
-    </Stack>
+    <AuthProvider>
+      <RootNavigator />
+    </AuthProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#F8FAFC",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+});

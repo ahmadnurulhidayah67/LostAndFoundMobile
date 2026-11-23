@@ -1,49 +1,68 @@
-import { LostItem } from "../types/lost";
-
-const DUMMY_LOST_DETAIL: Record<string, LostItem> = {
-  "201": {
-    id: "201",
-    title: "Kunci Motor Honda",
-    description:
-      "Hilang sekitar area Kantin Barat / GKB 3. Ada gantungannya warna biru berbentuk dompet STNK.",
-    location: "GKB 3 UMM",
-    date: "19 Okt 2026",
-    contact: "081234567890",
-    status: "Proses Dicari",
-  },
-  "202": {
-    id: "202",
-    title: "KTM atas nama Ahmad",
-    description:
-      "Kartu Tanda Mahasiswa Informatika angkatan 2024 terlepas dari dompet. Sudah diserahkan ke satpam perpustakaan.",
-    location: "Perpustakaan Pusat",
-    date: "18 Okt 2026",
-    contact: "089876543210",
-    status: "Selesai",
-  },
-};
+import { supabase } from "../lib/supabase";
+import { LostItem, LostStatus, NewLostItem } from "../types/lost";
 
 export const delay = (ms: number): Promise<void> => {
   return new Promise((resolve) => setTimeout(resolve, ms));
 };
 
-export const fetchLostItemById = (id: string): Promise<LostItem> => {
-  return new Promise(async (resolve, reject) => {
-    try {
-      await delay(1200);
+// SELECT: terbaru dulu. RLS otomatis hanya mengembalikan baris milik user login.
+export const fetchLostItems = async (): Promise<LostItem[]> => {
+  const { data, error } = await supabase
+    .from("lost_reports")
+    .select("*")
+    .order("created_at", { ascending: false });
 
-      const item = DUMMY_LOST_DETAIL[id];
-      if (item) {
-        resolve(item);
-      } else {
-        reject("Laporan barang hilang tidak ditemukan di server!"); // Gagal (.reject)
-      }
-    } catch (error) {
-      reject("Terjadi kesalahan koneksi saat mengambil data.");
-    }
-  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LostItem[];
 };
 
+export const fetchLostItemById = async (id: string): Promise<LostItem> => {
+  const { data, error } = await supabase
+    .from("lost_reports")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Laporan barang hilang tidak ditemukan di server!");
+  return data as LostItem;
+};
+
+// INSERT: user_id berasal dari user yang sedang authenticated
+export const createLostItem = async (
+  userId: string,
+  input: NewLostItem,
+): Promise<LostItem> => {
+  const { data, error } = await supabase
+    .from("lost_reports")
+    .insert([{ ...input, user_id: userId }])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data as LostItem;
+};
+
+// UPDATE
+export const updateLostItemStatus = async (
+  id: string,
+  status: LostStatus,
+): Promise<void> => {
+  const { error } = await supabase
+    .from("lost_reports")
+    .update({ status })
+    .eq("id", id);
+
+  if (error) throw new Error(error.message);
+};
+
+// DELETE
+export const deleteLostItem = async (id: string): Promise<void> => {
+  const { error } = await supabase.from("lost_reports").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+};
+
+// Modul 3: tetap dipertahankan
 export const fetchPublicApiData = async () => {
   try {
     const response = await fetch("https://dummyjson.com/test");

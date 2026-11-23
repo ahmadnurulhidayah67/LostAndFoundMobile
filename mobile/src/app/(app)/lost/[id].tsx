@@ -2,9 +2,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { fetchLostItemById } from "../../services/lostService";
-import { lostStyles } from "../../styles/lostStyles";
-import { LostItem } from "../../types/lost";
+import { fetchLostItemById } from "../../../services/lostService";
+import { lostStyles } from "../../../styles/lostStyles";
+import { LostItem } from "../../../types/lost";
+import { formatDate } from "../../../utils/format";
 
 export default function LostDetailScreen() {
   const router = useRouter();
@@ -25,7 +26,7 @@ export default function LostDetailScreen() {
         setDetail(data);
       })
       .catch((error: any) => {
-        setErrorMessage(error);
+        setErrorMessage(error?.message ?? String(error));
       })
       .finally(() => {
         setLoading(false);
@@ -98,7 +99,7 @@ export default function LostDetailScreen() {
 
         <View style={lostStyles.infoRow}>
           <Ionicons name="calendar-outline" size={16} color="#64748B" />
-          <Text style={lostStyles.infoText}>Tanggal Lapor: {detail.date}</Text>
+          <Text style={lostStyles.infoText}>Tanggal Lapor: {formatDate(detail.created_at)}</Text>
         </View>
 
         <View style={lostStyles.infoRow}>
