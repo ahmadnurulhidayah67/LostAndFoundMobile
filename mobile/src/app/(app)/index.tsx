@@ -11,23 +11,33 @@ import {
   TextInput,
   View,
 } from "react-native";
+import EvidenceBadges from "../../components/EvidenceBadges";
+import EvidenceFields from "../../components/EvidenceFields";
 import { useAuth } from "../../context/AuthContext";
+import {
+  DocAttachment,
+  PhotoAttachment,
+  UploadedAttachments,
+  copyText,
+  removeAttachments,
+  uploadAttachments,
+} from "../../services/attachmentService";
 import {
   getCurrentCoordinates,
   pickContactNumber,
 } from "../../services/deviceAccess";
-import {
-  createLostItem,
-  deleteLostItem,
-  fetchLostItems,
-  updateLostItemStatus,
-} from "../../services/lostService";
 import {
   cancelReportReminder,
   loadReminders,
   notifyNow,
   scheduleReportReminder,
 } from "../../services/notificationService";
+import {
+  createLostItem,
+  deleteLostItem,
+  fetchLostItems,
+  updateLostItemStatus,
+} from "../../services/lostService";
 import { authStyles as a } from "../../styles/authStyles";
 import { lostStyles } from "../../styles/lostStyles";
 import { Coordinates, LostItem, LostStatus } from "../../types/lost";
@@ -52,6 +62,16 @@ export default function LostBoardScreen() {
   const [coords, setCoords] = useState<Coordinates | null>(null);
   const [locating, setLocating] = useState(false);
 
+  // foto bukti (kamera), dokumen lampiran, dan pesan singkat
+  const [photo, setPhoto] = useState<PhotoAttachment | null>(null);
+  const [doc, setDoc] = useState<DocAttachment | null>(null);
+  const [notice, setNotice] = useState("");
+
+  const flash = (text: string) => {
+    setNotice(text);
+    setTimeout(() => setNotice(""), 3000);
+  };
+
   // pengingat terjadwal (Modul 6): reportId -> notificationId
   const [reminders, setReminders] = useState<Record<string, string>>({});
 
@@ -74,9 +94,7 @@ export default function LostBoardScreen() {
 
   // PENGINGAT: pilih interval sekali jalan atau alarm harian
   const handleReminder = (item: LostItem) => {
-    const schedule = async (
-      kind: Parameters<typeof scheduleReportReminder>[1],
-    ) => {
+    const schedule = async (kind: Parameters<typeof scheduleReportReminder>[1]) => {
       try {
         await scheduleReportReminder(item, kind);
         setReminders(await loadReminders());
@@ -86,14 +104,8 @@ export default function LostBoardScreen() {
       }
     };
     Alert.alert("Ingatkan saya", item.title, [
-      {
-        text: "5 detik lagi",
-        onPress: () => schedule({ type: "interval", seconds: 5 }),
-      },
-      {
-        text: "Setiap hari 09.00",
-        onPress: () => schedule({ type: "daily", hour: 9, minute: 0 }),
-      },
+      { text: "30 menit lagi", onPress: () => schedule({ type: "interval", seconds: 30 * 60 }) },
+      { text: "Setiap hari 09.00", onPress: () => schedule({ type: "daily", hour: 9, minute: 0 }) },
       { text: "Tutup", style: "cancel" },
     ]);
   };
@@ -114,11 +126,26 @@ export default function LostBoardScreen() {
     setError("");
     setLocating(true);
     try {
-      setCoords(await getCurrentCoordinates());
+      const c = await getCurrentCoordinates();
+      setCoords(c);
+      if (c.location_accuracy != null) {
+        flash(`Akurasi GPS ±${Math.round(c.location_accuracy)} m`);
+      }
     } catch (e: any) {
       setError(e?.message ?? "Gagal mengambil lokasi.");
     } finally {
       setLocating(false);
+    }
+  };
+
+  // SALIN: koordinat yang baru diambil ke clipboard
+  const handleCopyCoords = async () => {
+    if (!coords) return;
+    try {
+      await copyText(formatCoordinates(coords.latitude, coords.longitude));
+      flash("Koordinat disalin ke clipboard.");
+    } catch (e: any) {
+      setError(e?.message ?? "Gagal menyalin koordinat.");
     }
   };
 
@@ -152,6 +179,8 @@ export default function LostBoardScreen() {
       longitude: coords?.longitude ?? null,
       location_accuracy: coords?.location_accuracy ?? null,
     };
+    const sendPhoto = photo;
+    const sendDoc = doc;
     const tempId = `temp-${Date.now()}`;
     const optimistic: LostItem = {
       id: tempId,
@@ -160,6 +189,10 @@ export default function LostBoardScreen() {
       created_at: new Date().toISOString(),
       pending: true,
       ...input,
+      // selama pending, penanda bukti memakai URI lokal
+      photo_path: sendPhoto?.uri ?? null,
+      doc_path: sendDoc?.uri ?? null,
+      doc_name: sendDoc?.name ?? null,
     };
 
     setError("");
@@ -169,16 +202,23 @@ export default function LostBoardScreen() {
     setDescription("");
     setContact("");
     setCoords(null);
+    setPhoto(null);
+    setDoc(null);
 
+    let uploaded: UploadedAttachments = {};
     try {
-      const saved = await createLostItem(user.id, input);
+      // berkas diunggah dulu; hasilnya (path) ikut disimpan di baris laporan
+      uploaded = await uploadAttachments(user.id, sendPhoto, sendDoc);
+      const saved = await createLostItem(user.id, { ...input, ...uploaded });
       setItems((prev) => prev.map((i) => (i.id === tempId ? saved : i)));
+      flash("✓ Laporan tersimpan");
       notifyNow("Laporan terkirim", `"${saved.title}" tersimpan.`, {
         screen: `/lost/${saved.id}`,
         reportId: saved.id,
       });
     } catch (e: any) {
-      // rollback
+      // rollback (berkas yang sudah terunggah ikut dibersihkan)
+      await removeAttachments({ ...optimistic, ...uploaded });
       setItems((prev) => prev.filter((i) => i.id !== tempId));
       setError(`Gagal membuat laporan: ${e?.message ?? e}`);
     }
@@ -216,12 +256,11 @@ export default function LostBoardScreen() {
     setItems((prev) => prev.filter((i) => i.id !== item.id));
     try {
       await deleteLostItem(item.id);
+      await removeAttachments(item);
       await handleCancelReminder(item);
     } catch (e: any) {
       setItems((prev) =>
-        [...prev, item].sort((x, y) =>
-          y.created_at.localeCompare(x.created_at),
-        ),
+        [...prev, item].sort((x, y) => y.created_at.localeCompare(x.created_at)),
       );
       setError(`Gagal menghapus: ${e?.message ?? e}`);
     }
@@ -252,10 +291,8 @@ export default function LostBoardScreen() {
         )}
 
         <View style={lostStyles.infoRow}>
-          <Ionicons name="location-outline" size={14} color="#0b69ed" />
-          <Text style={lostStyles.infoText}>
-            Lokasi Hilang: {item.location}
-          </Text>
+          <Ionicons name="location-outline" size={14} color="#64748B" />
+          <Text style={lostStyles.infoText}>Lokasi Hilang: {item.location}</Text>
         </View>
         {item.latitude != null && (
           <View style={lostStyles.infoRow}>
@@ -267,6 +304,7 @@ export default function LostBoardScreen() {
           <Ionicons name="calendar-outline" size={14} color="#64748B" />
           <Text style={lostStyles.infoText}>{formatDate(item.created_at)}</Text>
         </View>
+        <EvidenceBadges item={item} />
 
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Pressable
@@ -289,9 +327,7 @@ export default function LostBoardScreen() {
             style={lostStyles.deviceButton}
             disabled={item.pending}
             onPress={() =>
-              reminders[item.id]
-                ? handleCancelReminder(item)
-                : handleReminder(item)
+              reminders[item.id] ? handleCancelReminder(item) : handleReminder(item)
             }
           >
             <Text style={lostStyles.deviceButtonText}>
@@ -321,28 +357,19 @@ export default function LostBoardScreen() {
         </View>
         <Pressable
           onPress={() => router.push("/notifications")}
-          style={[
-            lostStyles.backButton,
-            { marginTop: 0, marginRight: 8, paddingHorizontal: 12 },
-          ]}
+          style={[lostStyles.backButton, { marginTop: 0, marginRight: 8, paddingHorizontal: 12 }]}
         >
           <Text style={lostStyles.detailButtonText}>Notif</Text>
         </Pressable>
         <Pressable
           onPress={() => router.push("/lab")}
-          style={[
-            lostStyles.backButton,
-            { marginTop: 0, marginRight: 8, paddingHorizontal: 12 },
-          ]}
+          style={[lostStyles.backButton, { marginTop: 0, marginRight: 8, paddingHorizontal: 12 }]}
         >
           <Text style={lostStyles.detailButtonText}>Lab</Text>
         </Pressable>
         <Pressable
           onPress={signOut}
-          style={[
-            lostStyles.backButton,
-            { marginTop: 0, paddingHorizontal: 12 },
-          ]}
+          style={[lostStyles.backButton, { marginTop: 0, paddingHorizontal: 12 }]}
         >
           <Text style={lostStyles.detailButtonText}>Keluar</Text>
         </Pressable>
@@ -404,11 +431,24 @@ export default function LostBoardScreen() {
               {coords.location_accuracy != null &&
                 ` (akurasi ±${Math.round(coords.location_accuracy)} m)`}
             </Text>
+            <Pressable onPress={handleCopyCoords}>
+              <Text style={[lostStyles.removeText, { color: "#2563EB", marginRight: 12 }]}>
+                Salin
+              </Text>
+            </Pressable>
             <Pressable onPress={() => setCoords(null)}>
               <Text style={lostStyles.removeText}>Hapus titik</Text>
             </Pressable>
           </View>
         )}
+
+        <EvidenceFields
+          photo={photo}
+          doc={doc}
+          onPhotoChange={setPhoto}
+          onDocChange={setDoc}
+          onError={setError}
+        />
 
         <Pressable
           style={[lostStyles.detailButton, locating && { opacity: 0.5 }]}
@@ -419,17 +459,8 @@ export default function LostBoardScreen() {
         </Pressable>
       </View>
 
-      {!!error && (
-        <Text
-          style={[
-            a.message,
-            a.messageError,
-            { marginTop: 0, marginBottom: 12 },
-          ]}
-        >
-          {error}
-        </Text>
-      )}
+      {!!error && <Text style={[a.message, a.messageError, { marginTop: 0, marginBottom: 12 }]}>{error}</Text>}
+      {!!notice && <Text style={[a.message, a.messageOk, { marginTop: 0, marginBottom: 12 }]}>{notice}</Text>}
 
       <Text style={lostStyles.subtitle}>
         Laporan Saya: {items.length} laporan
@@ -439,12 +470,7 @@ export default function LostBoardScreen() {
 
   if (loading) {
     return (
-      <View
-        style={[
-          lostStyles.container,
-          { justifyContent: "center", alignItems: "center" },
-        ]}
-      >
+      <View style={[lostStyles.container, { justifyContent: "center", alignItems: "center" }]}>
         <ActivityIndicator size="large" color="#2563EB" />
         <Text style={{ marginTop: 12, color: "#64748B", fontSize: 13 }}>
           Memuat laporan dari cloud...
@@ -461,9 +487,7 @@ export default function LostBoardScreen() {
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          <Text
-            style={{ textAlign: "center", color: "#94A3B8", marginTop: 24 }}
-          >
+          <Text style={{ textAlign: "center", color: "#94A3B8", marginTop: 24 }}>
             Belum ada laporan. Buat laporan pertama di atas.
           </Text>
         }

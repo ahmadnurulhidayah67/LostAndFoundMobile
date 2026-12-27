@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import ReportDetailExtras from "../../../components/ReportDetailExtras";
 import { fetchLostItemById } from "../../../services/lostService";
 import { lostStyles } from "../../../styles/lostStyles";
 import { LostItem } from "../../../types/lost";
@@ -138,6 +139,8 @@ export default function LostDetailScreen() {
             </Pressable>
           </>
         )}
+
+        <ReportDetailExtras item={detail} />
       </View>
 
       <Pressable style={lostStyles.backButton} onPress={() => router.back()}>

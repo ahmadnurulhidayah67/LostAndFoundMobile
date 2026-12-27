@@ -7,7 +7,19 @@ export interface Coordinates {
   location_accuracy: number | null;
 }
 
-export interface LostItem {
+/** Foto bukti dan dokumen lampiran. Semua boleh kosong. */
+export interface Attachments {
+  /** lokasi berkas di Supabase Storage (atau URI lokal selama laporan masih pending) */
+  photo_path?: string | null;
+  photo_width?: number | null;
+  photo_height?: number | null;
+  doc_path?: string | null;
+  doc_name?: string | null;
+  doc_size?: number | null;
+  doc_mime?: string | null;
+}
+
+export interface LostItem extends Attachments {
   readonly id: string;
   user_id: string;
   title: string;
@@ -24,7 +36,7 @@ export interface LostItem {
   pending?: boolean;
 }
 
-export interface NewLostItem {
+export interface NewLostItem extends Attachments {
   title: string;
   description: string;
   location: string;

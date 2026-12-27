@@ -1,5 +1,5 @@
-import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
+import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
 import {
   registerForPush,
@@ -9,6 +9,9 @@ import {
 } from "../services/notificationService";
 
 // Dipasang SEKALI di layout area login. Menangani tiga keadaan aplikasi:
+//   Foreground : addNotificationReceivedListener
+//   Background : addNotificationResponseReceivedListener (notifikasi diketuk)
+//   Cold start : getLastNotificationResponseAsync (aplikasi mati, dibuka notifikasi)
 export function useNotificationRouting(userId: string | undefined) {
   const router = useRouter();
   const handled = useRef<Set<string>>(new Set());
@@ -16,8 +19,8 @@ export function useNotificationRouting(userId: string | undefined) {
   useEffect(() => {
     const openFrom = (response: Notifications.NotificationResponse) => {
       // cold start dan listener bisa memberi respons yang sama: cegah ganda
-      const { identifier, date } = response.notification;
-      const key = `${identifier}:${date}`;
+      const { request, date } = response.notification;
+      const key = `${request.identifier}:${date}`;
       if (handled.current.has(key)) return;
       handled.current.add(key);
 
@@ -38,10 +41,7 @@ export function useNotificationRouting(userId: string | undefined) {
     // 2) Foreground: hanya mencatat, banner ditampilkan oleh handler
     const receivedSub = Notifications.addNotificationReceivedListener(
       (notification) => {
-        console.log(
-          "[notif] diterima di foreground:",
-          notification.request.content,
-        );
+        console.log("[notif] diterima di foreground:", notification.request.content);
       },
     );
 
