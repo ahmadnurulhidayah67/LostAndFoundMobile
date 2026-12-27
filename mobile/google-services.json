@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "339116984720",
+    "project_id": "lostfound-2b24c",
+    "storage_bucket": "lostfound-2b24c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:339116984720:android:487f4b33e0f1c81434cb15",
+        "android_client_info": {
+          "package_name": "com.dayatxd.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAaLPqWG7wqdHWbsxQS82sty3pt1me8CxM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

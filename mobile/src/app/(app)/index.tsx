@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -12,15 +13,25 @@ import {
 } from "react-native";
 import { useAuth } from "../../context/AuthContext";
 import {
+  getCurrentCoordinates,
+  pickContactNumber,
+} from "../../services/deviceAccess";
+import {
   createLostItem,
   deleteLostItem,
   fetchLostItems,
   updateLostItemStatus,
 } from "../../services/lostService";
+import {
+  cancelReportReminder,
+  loadReminders,
+  notifyNow,
+  scheduleReportReminder,
+} from "../../services/notificationService";
 import { authStyles as a } from "../../styles/authStyles";
 import { lostStyles } from "../../styles/lostStyles";
-import { LostItem, LostStatus } from "../../types/lost";
-import { formatDate } from "../../utils/format";
+import { Coordinates, LostItem, LostStatus } from "../../types/lost";
+import { formatCoordinates, formatDate } from "../../utils/format";
 
 export default function LostBoardScreen() {
   const router = useRouter();
@@ -37,6 +48,13 @@ export default function LostBoardScreen() {
   const [description, setDescription] = useState("");
   const [contact, setContact] = useState("");
 
+  // akses perangkat (Modul 5)
+  const [coords, setCoords] = useState<Coordinates | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  // pengingat terjadwal (Modul 6): reportId -> notificationId
+  const [reminders, setReminders] = useState<Record<string, string>>({});
+
   const callsign: string =
     (user?.user_metadata?.callsign as string | undefined) ?? "Pelapor";
 
@@ -51,12 +69,68 @@ export default function LostBoardScreen() {
 
   useEffect(() => {
     load().finally(() => setLoading(false));
+    loadReminders().then(setReminders);
   }, [load]);
+
+  // PENGINGAT: pilih interval sekali jalan atau alarm harian
+  const handleReminder = (item: LostItem) => {
+    const schedule = async (
+      kind: Parameters<typeof scheduleReportReminder>[1],
+    ) => {
+      try {
+        await scheduleReportReminder(item, kind);
+        setReminders(await loadReminders());
+        Alert.alert("Pengingat dibuat", "Kami akan mengingatkan kamu.");
+      } catch (e: any) {
+        setError(e?.message ?? "Gagal membuat pengingat.");
+      }
+    };
+    Alert.alert("Ingatkan saya", item.title, [
+      {
+        text: "5 detik lagi",
+        onPress: () => schedule({ type: "interval", seconds: 5 }),
+      },
+      {
+        text: "Setiap hari 09.00",
+        onPress: () => schedule({ type: "daily", hour: 9, minute: 0 }),
+      },
+      { text: "Tutup", style: "cancel" },
+    ]);
+  };
+
+  const handleCancelReminder = async (item: LostItem) => {
+    await cancelReportReminder(item.id);
+    setReminders(await loadReminders());
+  };
 
   const onRefresh = async () => {
     setRefreshing(true);
     await load();
     setRefreshing(false);
+  };
+
+  // LOKASI: ambil titik GPS untuk laporan yang sedang diisi
+  const handleGetLocation = async () => {
+    setError("");
+    setLocating(true);
+    try {
+      setCoords(await getCurrentCoordinates());
+    } catch (e: any) {
+      setError(e?.message ?? "Gagal mengambil lokasi.");
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // KONTAK: isi field kontak dari buku telepon
+  const handlePickContact = async () => {
+    setError("");
+    try {
+      const phone = await pickContactNumber();
+      if (phone) setContact(phone);
+    } catch (e: any) {
+      setError(e?.message ?? "Gagal membuka kontak.");
+    }
   };
 
   // CREATE dengan Optimistic UI
@@ -74,6 +148,9 @@ export default function LostBoardScreen() {
       location: cleanLocation,
       description: description.trim(),
       contact: contact.trim(),
+      latitude: coords?.latitude ?? null,
+      longitude: coords?.longitude ?? null,
+      location_accuracy: coords?.location_accuracy ?? null,
     };
     const tempId = `temp-${Date.now()}`;
     const optimistic: LostItem = {
@@ -91,10 +168,15 @@ export default function LostBoardScreen() {
     setLocation("");
     setDescription("");
     setContact("");
+    setCoords(null);
 
     try {
       const saved = await createLostItem(user.id, input);
       setItems((prev) => prev.map((i) => (i.id === tempId ? saved : i)));
+      notifyNow("Laporan terkirim", `"${saved.title}" tersimpan.`, {
+        screen: `/lost/${saved.id}`,
+        reportId: saved.id,
+      });
     } catch (e: any) {
       // rollback
       setItems((prev) => prev.filter((i) => i.id !== tempId));
@@ -112,6 +194,14 @@ export default function LostBoardScreen() {
     );
     try {
       await updateLostItemStatus(item.id, next);
+      if (next === "Selesai") {
+        // sudah ketemu: pengingat tidak diperlukan lagi
+        await handleCancelReminder(item);
+        notifyNow("Barang ditemukan", `"${item.title}" ditandai selesai.`, {
+          screen: `/lost/${item.id}`,
+          reportId: item.id,
+        });
+      }
     } catch (e: any) {
       setItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, status: item.status } : i)),
@@ -126,9 +216,12 @@ export default function LostBoardScreen() {
     setItems((prev) => prev.filter((i) => i.id !== item.id));
     try {
       await deleteLostItem(item.id);
+      await handleCancelReminder(item);
     } catch (e: any) {
       setItems((prev) =>
-        [...prev, item].sort((x, y) => y.created_at.localeCompare(x.created_at)),
+        [...prev, item].sort((x, y) =>
+          y.created_at.localeCompare(x.created_at),
+        ),
       );
       setError(`Gagal menghapus: ${e?.message ?? e}`);
     }
@@ -159,9 +252,17 @@ export default function LostBoardScreen() {
         )}
 
         <View style={lostStyles.infoRow}>
-          <Ionicons name="location-outline" size={14} color="#64748B" />
-          <Text style={lostStyles.infoText}>Lokasi Hilang: {item.location}</Text>
+          <Ionicons name="location-outline" size={14} color="#0b69ed" />
+          <Text style={lostStyles.infoText}>
+            Lokasi Hilang: {item.location}
+          </Text>
         </View>
+        {item.latitude != null && (
+          <View style={lostStyles.infoRow}>
+            <Ionicons name="navigate-outline" size={14} color="#64748B" />
+            <Text style={lostStyles.infoText}>Titik GPS tersimpan</Text>
+          </View>
+        )}
         <View style={lostStyles.infoRow}>
           <Ionicons name="calendar-outline" size={14} color="#64748B" />
           <Text style={lostStyles.infoText}>{formatDate(item.created_at)}</Text>
@@ -183,6 +284,21 @@ export default function LostBoardScreen() {
             <Text style={lostStyles.detailButtonText}>Hapus</Text>
           </Pressable>
         </View>
+        {item.status === "Proses Dicari" && (
+          <Pressable
+            style={lostStyles.deviceButton}
+            disabled={item.pending}
+            onPress={() =>
+              reminders[item.id]
+                ? handleCancelReminder(item)
+                : handleReminder(item)
+            }
+          >
+            <Text style={lostStyles.deviceButtonText}>
+              {reminders[item.id] ? "Batalkan Pengingat" : "Ingatkan Saya"}
+            </Text>
+          </Pressable>
+        )}
       </View>
     );
   };
@@ -204,14 +320,29 @@ export default function LostBoardScreen() {
           </Text>
         </View>
         <Pressable
+          onPress={() => router.push("/notifications")}
+          style={[
+            lostStyles.backButton,
+            { marginTop: 0, marginRight: 8, paddingHorizontal: 12 },
+          ]}
+        >
+          <Text style={lostStyles.detailButtonText}>Notif</Text>
+        </Pressable>
+        <Pressable
           onPress={() => router.push("/lab")}
-          style={[lostStyles.backButton, { marginTop: 0, marginRight: 8, paddingHorizontal: 12 }]}
+          style={[
+            lostStyles.backButton,
+            { marginTop: 0, marginRight: 8, paddingHorizontal: 12 },
+          ]}
         >
           <Text style={lostStyles.detailButtonText}>Lab</Text>
         </Pressable>
         <Pressable
           onPress={signOut}
-          style={[lostStyles.backButton, { marginTop: 0, paddingHorizontal: 12 }]}
+          style={[
+            lostStyles.backButton,
+            { marginTop: 0, paddingHorizontal: 12 },
+          ]}
         >
           <Text style={lostStyles.detailButtonText}>Keluar</Text>
         </Pressable>
@@ -222,18 +353,21 @@ export default function LostBoardScreen() {
         <TextInput
           style={[a.input, { marginTop: 8 }]}
           placeholder="Nama barang"
+          placeholderTextColor="#94A3B8"
           value={title}
           onChangeText={setTitle}
         />
         <TextInput
           style={[a.input, { marginTop: 8 }]}
           placeholder="Lokasi terakhir"
+          placeholderTextColor="#94A3B8"
           value={location}
           onChangeText={setLocation}
         />
         <TextInput
           style={[a.input, { marginTop: 8 }]}
           placeholder="Deskripsi (opsional)"
+          placeholderTextColor="#94A3B8"
           value={description}
           onChangeText={setDescription}
           multiline
@@ -241,16 +375,61 @@ export default function LostBoardScreen() {
         <TextInput
           style={[a.input, { marginTop: 8 }]}
           placeholder="Kontak (opsional)"
+          placeholderTextColor="#94A3B8"
           value={contact}
           onChangeText={setContact}
           keyboardType="phone-pad"
         />
-        <Pressable style={lostStyles.detailButton} onPress={handleCreate}>
+        <Pressable style={lostStyles.deviceButton} onPress={handlePickContact}>
+          <Text style={lostStyles.deviceButtonText}>Pilih dari Kontak</Text>
+        </Pressable>
+
+        <Pressable
+          style={lostStyles.deviceButton}
+          onPress={handleGetLocation}
+          disabled={locating}
+        >
+          <Text style={lostStyles.deviceButtonText}>
+            {locating
+              ? "Mengambil lokasi..."
+              : coords
+                ? "Perbarui Titik GPS"
+                : "Ambil Titik GPS"}
+          </Text>
+        </Pressable>
+        {coords && (
+          <View style={lostStyles.infoRow}>
+            <Text style={[lostStyles.infoText, { flex: 1 }]}>
+              {formatCoordinates(coords.latitude, coords.longitude)}
+              {coords.location_accuracy != null &&
+                ` (akurasi ±${Math.round(coords.location_accuracy)} m)`}
+            </Text>
+            <Pressable onPress={() => setCoords(null)}>
+              <Text style={lostStyles.removeText}>Hapus titik</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <Pressable
+          style={[lostStyles.detailButton, locating && { opacity: 0.5 }]}
+          onPress={handleCreate}
+          disabled={locating}
+        >
           <Text style={lostStyles.detailButtonText}>Kirim Laporan</Text>
         </Pressable>
       </View>
 
-      {!!error && <Text style={[a.message, a.messageError, { marginTop: 0, marginBottom: 12 }]}>{error}</Text>}
+      {!!error && (
+        <Text
+          style={[
+            a.message,
+            a.messageError,
+            { marginTop: 0, marginBottom: 12 },
+          ]}
+        >
+          {error}
+        </Text>
+      )}
 
       <Text style={lostStyles.subtitle}>
         Laporan Saya: {items.length} laporan
@@ -260,7 +439,12 @@ export default function LostBoardScreen() {
 
   if (loading) {
     return (
-      <View style={[lostStyles.container, { justifyContent: "center", alignItems: "center" }]}>
+      <View
+        style={[
+          lostStyles.container,
+          { justifyContent: "center", alignItems: "center" },
+        ]}
+      >
         <ActivityIndicator size="large" color="#2563EB" />
         <Text style={{ marginTop: 12, color: "#64748B", fontSize: 13 }}>
           Memuat laporan dari cloud...
@@ -277,7 +461,9 @@ export default function LostBoardScreen() {
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          <Text style={{ textAlign: "center", color: "#94A3B8", marginTop: 24 }}>
+          <Text
+            style={{ textAlign: "center", color: "#94A3B8", marginTop: 24 }}
+          >
             Belum ada laporan. Buat laporan pertama di atas.
           </Text>
         }

@@ -57,7 +57,10 @@ export default function LoginScreen() {
 
         if (data.session) {
           // Konfirmasi email nonaktif -> langsung login, guard akan redirect
-          setFeedback({ type: "ok", text: "Pendaftaran berhasil! Memasuki aplikasi..." });
+          setFeedback({
+            type: "ok",
+            text: "Pendaftaran berhasil! Memasuki aplikasi...",
+          });
         } else {
           setFeedback({
             type: "ok",
@@ -112,7 +115,8 @@ export default function LoginScreen() {
                 style={s.input}
                 value={callsign}
                 onChangeText={setCallsign}
-                placeholder="mis. Ahmad"
+                placeholder="mis. Nama Panggilan"
+                placeholderTextColor="#94A3B8"
                 autoCapitalize="words"
                 editable={!loading}
               />
@@ -125,6 +129,7 @@ export default function LoginScreen() {
             value={email}
             onChangeText={setEmail}
             placeholder="nama@email.com"
+            placeholderTextColor="#94A3B8"
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -137,6 +142,7 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
             placeholder="Min. 6 karakter"
+            placeholderTextColor="#94A3B8"
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}

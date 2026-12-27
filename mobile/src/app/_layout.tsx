@@ -46,7 +46,11 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: "#F8FAFC",
     justifyContent: "center",
     alignItems: "center",

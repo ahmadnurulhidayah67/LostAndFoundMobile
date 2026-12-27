@@ -24,7 +24,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    // 1. Rehidrasi sesi dari SecureStore saat aplikasi dibuka
     supabase.auth
       .getSession()
       .then(({ data }) => {
@@ -38,7 +37,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .finally(() => setIsLoading(false));
 
-    // 2. Dengarkan perubahan sesi (SIGNED_IN, SIGNED_OUT, TOKEN_REFRESHED)
     const { data: listener } = supabase.auth.onAuthStateChange(
       (event, newSession) => {
         console.log("Auth Event Fired:", event);

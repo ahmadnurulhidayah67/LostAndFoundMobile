@@ -78,6 +78,24 @@ export const lostStyles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 13,
   },
+  deviceButton: {
+    borderWidth: 1,
+    borderColor: '#2563EB',
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  deviceButtonText: {
+    color: '#2563EB',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  removeText: {
+    color: '#EF4444',
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
   backButton: {
     backgroundColor: '#64748B',
     paddingVertical: 10,

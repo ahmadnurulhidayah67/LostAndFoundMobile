@@ -1,12 +1,12 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "InfoTitip",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon"
     },
@@ -18,7 +18,14 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.dayatxd.mobile"
+      "package": "com.dayatxd.mobile",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "web": {
       "output": "static",
@@ -34,7 +41,25 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "color": "#2563EB"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan $(PRODUCT_NAME) mengambil titik lokasi barang yang hilang."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Izinkan $(PRODUCT_NAME) membaca kontak untuk mengisi nomor pelapor."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -45,6 +70,7 @@
       "eas": {
         "projectId": "8805fba8-84d3-4f10-be09-36dbc656417a"
       }
-    }
+    },
+    "owner": "dayatxd"
   }
 }

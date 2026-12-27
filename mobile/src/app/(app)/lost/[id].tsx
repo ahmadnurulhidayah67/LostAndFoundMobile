@@ -1,11 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { fetchLostItemById } from "../../../services/lostService";
 import { lostStyles } from "../../../styles/lostStyles";
 import { LostItem } from "../../../types/lost";
-import { formatDate } from "../../../utils/format";
+import {
+  formatCoordinates,
+  formatDate,
+  mapsUrl,
+} from "../../../utils/format";
 
 export default function LostDetailScreen() {
   const router = useRouter();
@@ -108,6 +118,26 @@ export default function LostDetailScreen() {
             Kontak Pelapor: {detail.contact}
           </Text>
         </View>
+
+        {detail.latitude != null && detail.longitude != null && (
+          <>
+            <View style={lostStyles.infoRow}>
+              <Ionicons name="navigate-outline" size={16} color="#64748B" />
+              <Text style={lostStyles.infoText}>
+                Titik GPS:{" "}
+                {formatCoordinates(detail.latitude, detail.longitude)}
+              </Text>
+            </View>
+            <Pressable
+              style={lostStyles.detailButton}
+              onPress={() =>
+                Linking.openURL(mapsUrl(detail.latitude!, detail.longitude!))
+              }
+            >
+              <Text style={lostStyles.detailButtonText}>Buka di Peta</Text>
+            </Pressable>
+          </>
+        )}
       </View>
 
       <Pressable style={lostStyles.backButton} onPress={() => router.back()}>
