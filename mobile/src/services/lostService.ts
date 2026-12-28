@@ -5,7 +5,7 @@ export const delay = (ms: number): Promise<void> => {
   return new Promise((resolve) => setTimeout(resolve, ms));
 };
 
-// SELECT: terbaru dulu. RLS otomatis hanya mengembalikan baris milik user login.
+// SELECT: terbaru dulu. semua laporan bisa dilihat user yang login.
 export const fetchLostItems = async (): Promise<LostItem[]> => {
   const { data, error } = await supabase
     .from("lost_reports")
@@ -48,18 +48,26 @@ export const updateLostItemStatus = async (
   id: string,
   status: LostStatus,
 ): Promise<void> => {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("lost_reports")
     .update({ status })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
   if (error) throw new Error(error.message);
+  // RLS tidak melempar error saat menolak, hanya 0 baris yang berubah
+  if (!data?.length) throw new Error("Hanya pemilik yang boleh mengubah laporan ini.");
 };
 
 // DELETE
 export const deleteLostItem = async (id: string): Promise<void> => {
-  const { error } = await supabase.from("lost_reports").delete().eq("id", id);
+  const { data, error } = await supabase
+    .from("lost_reports")
+    .delete()
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("Hanya pemilik yang boleh menghapus laporan ini.");
 };
 
 // Modul 3: tetap dipertahankan

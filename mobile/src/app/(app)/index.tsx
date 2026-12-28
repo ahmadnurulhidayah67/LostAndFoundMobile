@@ -27,17 +27,17 @@ import {
   pickContactNumber,
 } from "../../services/deviceAccess";
 import {
-  cancelReportReminder,
-  loadReminders,
-  notifyNow,
-  scheduleReportReminder,
-} from "../../services/notificationService";
-import {
   createLostItem,
   deleteLostItem,
   fetchLostItems,
   updateLostItemStatus,
 } from "../../services/lostService";
+import {
+  cancelReportReminder,
+  loadReminders,
+  notifyNow,
+  scheduleReportReminder,
+} from "../../services/notificationService";
 import { authStyles as a } from "../../styles/authStyles";
 import { lostStyles } from "../../styles/lostStyles";
 import { Coordinates, LostItem, LostStatus } from "../../types/lost";
@@ -94,7 +94,9 @@ export default function LostBoardScreen() {
 
   // PENGINGAT: pilih interval sekali jalan atau alarm harian
   const handleReminder = (item: LostItem) => {
-    const schedule = async (kind: Parameters<typeof scheduleReportReminder>[1]) => {
+    const schedule = async (
+      kind: Parameters<typeof scheduleReportReminder>[1],
+    ) => {
       try {
         await scheduleReportReminder(item, kind);
         setReminders(await loadReminders());
@@ -104,8 +106,14 @@ export default function LostBoardScreen() {
       }
     };
     Alert.alert("Ingatkan saya", item.title, [
-      { text: "30 menit lagi", onPress: () => schedule({ type: "interval", seconds: 30 * 60 }) },
-      { text: "Setiap hari 09.00", onPress: () => schedule({ type: "daily", hour: 9, minute: 0 }) },
+      {
+        text: "30 menit lagi",
+        onPress: () => schedule({ type: "interval", seconds: 30 * 60 }),
+      },
+      {
+        text: "Setiap hari 09.00",
+        onPress: () => schedule({ type: "daily", hour: 9, minute: 0 }),
+      },
       { text: "Tutup", style: "cancel" },
     ]);
   };
@@ -260,7 +268,9 @@ export default function LostBoardScreen() {
       await handleCancelReminder(item);
     } catch (e: any) {
       setItems((prev) =>
-        [...prev, item].sort((x, y) => y.created_at.localeCompare(x.created_at)),
+        [...prev, item].sort((x, y) =>
+          y.created_at.localeCompare(x.created_at),
+        ),
       );
       setError(`Gagal menghapus: ${e?.message ?? e}`);
     }
@@ -268,6 +278,7 @@ export default function LostBoardScreen() {
 
   const renderCard = ({ item }: { item: LostItem }) => {
     const isSearching = item.status === "Proses Dicari";
+    const isOwner = item.user_id === user?.id;
     return (
       <View style={[lostStyles.card, item.pending && { opacity: 0.6 }]}>
         <View style={lostStyles.cardHeader}>
@@ -277,6 +288,7 @@ export default function LostBoardScreen() {
           </Text>
           <Pressable
             onPress={() => handleToggleStatus(item)}
+            disabled={!isOwner}
             style={[
               lostStyles.badge,
               { backgroundColor: isSearching ? "#EF4444" : "#10B981" },
@@ -286,13 +298,19 @@ export default function LostBoardScreen() {
           </Pressable>
         </View>
 
+        <Text style={lostStyles.infoText}>
+          {isOwner ? "Laporan saya" : "Laporan pengguna lain"}
+        </Text>
+
         {!!item.description && (
           <Text style={lostStyles.itemDesc}>{item.description}</Text>
         )}
 
         <View style={lostStyles.infoRow}>
           <Ionicons name="location-outline" size={14} color="#64748B" />
-          <Text style={lostStyles.infoText}>Lokasi Hilang: {item.location}</Text>
+          <Text style={lostStyles.infoText}>
+            Lokasi Hilang: {item.location}
+          </Text>
         </View>
         {item.latitude != null && (
           <View style={lostStyles.infoRow}>
@@ -314,20 +332,24 @@ export default function LostBoardScreen() {
           >
             <Text style={lostStyles.detailButtonText}>Lihat Detail</Text>
           </Pressable>
-          <Pressable
-            style={[lostStyles.detailButton, { backgroundColor: "#EF4444" }]}
-            disabled={item.pending}
-            onPress={() => handleDelete(item)}
-          >
-            <Text style={lostStyles.detailButtonText}>Hapus</Text>
-          </Pressable>
+          {isOwner && (
+            <Pressable
+              style={[lostStyles.detailButton, { backgroundColor: "#EF4444" }]}
+              disabled={item.pending}
+              onPress={() => handleDelete(item)}
+            >
+              <Text style={lostStyles.detailButtonText}>Hapus</Text>
+            </Pressable>
+          )}
         </View>
-        {item.status === "Proses Dicari" && (
+        {isOwner && isSearching && (
           <Pressable
             style={lostStyles.deviceButton}
             disabled={item.pending}
             onPress={() =>
-              reminders[item.id] ? handleCancelReminder(item) : handleReminder(item)
+              reminders[item.id]
+                ? handleCancelReminder(item)
+                : handleReminder(item)
             }
           >
             <Text style={lostStyles.deviceButtonText}>
@@ -356,20 +378,11 @@ export default function LostBoardScreen() {
           </Text>
         </View>
         <Pressable
-          onPress={() => router.push("/notifications")}
-          style={[lostStyles.backButton, { marginTop: 0, marginRight: 8, paddingHorizontal: 12 }]}
-        >
-          <Text style={lostStyles.detailButtonText}>Notif</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push("/lab")}
-          style={[lostStyles.backButton, { marginTop: 0, marginRight: 8, paddingHorizontal: 12 }]}
-        >
-          <Text style={lostStyles.detailButtonText}>Lab</Text>
-        </Pressable>
-        <Pressable
           onPress={signOut}
-          style={[lostStyles.backButton, { marginTop: 0, paddingHorizontal: 12 }]}
+          style={[
+            lostStyles.backButton,
+            { marginTop: 0, paddingHorizontal: 12 },
+          ]}
         >
           <Text style={lostStyles.detailButtonText}>Keluar</Text>
         </Pressable>
@@ -432,7 +445,12 @@ export default function LostBoardScreen() {
                 ` (akurasi ±${Math.round(coords.location_accuracy)} m)`}
             </Text>
             <Pressable onPress={handleCopyCoords}>
-              <Text style={[lostStyles.removeText, { color: "#2563EB", marginRight: 12 }]}>
+              <Text
+                style={[
+                  lostStyles.removeText,
+                  { color: "#2563EB", marginRight: 12 },
+                ]}
+              >
                 Salin
               </Text>
             </Pressable>
@@ -459,18 +477,39 @@ export default function LostBoardScreen() {
         </Pressable>
       </View>
 
-      {!!error && <Text style={[a.message, a.messageError, { marginTop: 0, marginBottom: 12 }]}>{error}</Text>}
-      {!!notice && <Text style={[a.message, a.messageOk, { marginTop: 0, marginBottom: 12 }]}>{notice}</Text>}
+      {!!error && (
+        <Text
+          style={[
+            a.message,
+            a.messageError,
+            { marginTop: 0, marginBottom: 12 },
+          ]}
+        >
+          {error}
+        </Text>
+      )}
+      {!!notice && (
+        <Text
+          style={[a.message, a.messageOk, { marginTop: 0, marginBottom: 12 }]}
+        >
+          {notice}
+        </Text>
+      )}
 
       <Text style={lostStyles.subtitle}>
-        Laporan Saya: {items.length} laporan
+        Semua Laporan: {items.length} laporan
       </Text>
     </View>
   );
 
   if (loading) {
     return (
-      <View style={[lostStyles.container, { justifyContent: "center", alignItems: "center" }]}>
+      <View
+        style={[
+          lostStyles.container,
+          { justifyContent: "center", alignItems: "center" },
+        ]}
+      >
         <ActivityIndicator size="large" color="#2563EB" />
         <Text style={{ marginTop: 12, color: "#64748B", fontSize: 13 }}>
           Memuat laporan dari cloud...
@@ -487,7 +526,9 @@ export default function LostBoardScreen() {
         keyExtractor={(item) => item.id}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          <Text style={{ textAlign: "center", color: "#94A3B8", marginTop: 24 }}>
+          <Text
+            style={{ textAlign: "center", color: "#94A3B8", marginTop: 24 }}
+          >
             Belum ada laporan. Buat laporan pertama di atas.
           </Text>
         }

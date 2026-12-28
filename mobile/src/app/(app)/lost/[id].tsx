@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Linking,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -12,11 +13,7 @@ import ReportDetailExtras from "../../../components/ReportDetailExtras";
 import { fetchLostItemById } from "../../../services/lostService";
 import { lostStyles } from "../../../styles/lostStyles";
 import { LostItem } from "../../../types/lost";
-import {
-  formatCoordinates,
-  formatDate,
-  mapsUrl,
-} from "../../../utils/format";
+import { formatCoordinates, formatDate, mapsUrl } from "../../../utils/format";
 
 export default function LostDetailScreen() {
   const router = useRouter();
@@ -95,7 +92,10 @@ export default function LostDetailScreen() {
   }
 
   return (
-    <View style={lostStyles.container}>
+    <ScrollView
+      style={lostStyles.container}
+      contentContainerStyle={{ paddingBottom: 40 }}
+    >
       <Text style={lostStyles.titleHeader}>{detail.title}</Text>
 
       <View style={[lostStyles.card, { marginTop: 12 }]}>
@@ -110,7 +110,9 @@ export default function LostDetailScreen() {
 
         <View style={lostStyles.infoRow}>
           <Ionicons name="calendar-outline" size={16} color="#64748B" />
-          <Text style={lostStyles.infoText}>Tanggal Lapor: {formatDate(detail.created_at)}</Text>
+          <Text style={lostStyles.infoText}>
+            Tanggal Lapor: {formatDate(detail.created_at)}
+          </Text>
         </View>
 
         <View style={lostStyles.infoRow}>
@@ -146,6 +148,6 @@ export default function LostDetailScreen() {
       <Pressable style={lostStyles.backButton} onPress={() => router.back()}>
         <Text style={lostStyles.detailButtonText}>Kembali ke Daftar</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
