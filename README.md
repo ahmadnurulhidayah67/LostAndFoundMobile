@@ -112,4 +112,3 @@ mobile/
 
 - Pelapor belum menerima notifikasi saat ada yang menemukan barangnya.
 - Isi laporan belum bisa diedit setelah dikirim.
-- Halaman Notifikasi dan Lab masih ada di kode, tetapi tombolnya sudah dihapus dari halaman utama.
